@@ -41,7 +41,7 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
 
 --- a/mt7915/main.c
 +++ b/mt7915/main.c
-@@ -772,6 +772,7 @@ int mt7915_mac_sta_add(struct mt76_dev *
+@@ -858,6 +858,7 @@ int mt7915_mac_sta_add(struct mt76_dev *
  	INIT_LIST_HEAD(&msta->rc_list);
  	INIT_LIST_HEAD(&msta->wcid.poll_list);
  	msta->vif = mvif;
@@ -49,15 +49,15 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
  	msta->wcid.sta_disabled = 1;
  	msta->wcid.idx = idx;
  	msta->wcid.phy_idx = ext_phy;
-@@ -811,6 +812,7 @@ __mt7915_drop_sta(void *ptr, u8 *mac, st
- 	mt7915_mcu_add_sta(data->dev, vif, sta, CONN_STATE_DISCONNECT, false);
+@@ -902,6 +903,7 @@ __mt7915_drop_sta(void *ptr, u8 *mac, st
+ 	msta->wcid.tx_info &= ~MT_WCID_TX_INFO_SET;
  	msta->wcid.sta_disabled = 1;
  	msta->wcid.sta = 0;
 +	msta->rx_off_owner = NULL;
  }
  
  static void
-@@ -837,6 +839,76 @@ mt7915_drop_other_sta(struct mt7915_dev
+@@ -928,6 +930,76 @@ mt7915_drop_other_sta(struct mt7915_dev
  	ieee80211_iterate_active_interfaces(data.hw, 0, __mt7915_drop_sta, &data);
  }
  
@@ -134,7 +134,7 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
  int mt7915_mac_sta_event(struct mt76_dev *mdev, struct ieee80211_vif *vif,
  			 struct ieee80211_sta *sta, enum mt76_sta_event ev)
  {
-@@ -861,12 +933,19 @@ int mt7915_mac_sta_event(struct mt76_dev
+@@ -952,12 +1024,19 @@ int mt7915_mac_sta_event(struct mt76_dev
  		msta->wcid.tx_info |= MT_WCID_TX_INFO_SET;
  		msta->wcid.sta = 1;
  		msta->wcid.sta_disabled = 0;
@@ -155,7 +155,7 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
  
  	case MT76_STA_EVENT_DISASSOC:
  		mutex_lock(&dev->mt76.mutex);
-@@ -875,6 +954,12 @@ int mt7915_mac_sta_event(struct mt76_dev
+@@ -966,6 +1045,12 @@ int mt7915_mac_sta_event(struct mt76_dev
  		mutex_unlock(&dev->mt76.mutex);
  
  		mt7915_mcu_add_sta(dev, vif, sta, CONN_STATE_DISCONNECT, false);
@@ -165,12 +165,12 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
 +			mutex_unlock(&dev->mt76.mutex);
 +		}
 +		msta->conn_state = CONN_STATE_DISCONNECT;
+ 		msta->wcid.tx_info &= ~MT_WCID_TX_INFO_SET;
  		msta->wcid.sta_disabled = 1;
  		msta->wcid.sta = 0;
- 		return 0;
-@@ -892,6 +977,9 @@ void mt7915_mac_sta_remove(struct mt76_d
- 	mt7915_mac_wtbl_update(dev, msta->wcid.idx,
- 			       MT_WTBL_UPDATE_ADM_COUNT_CLEAR);
+@@ -994,6 +1079,9 @@ void mt7915_mac_sta_remove(struct mt76_d
+ 	}
+ 	msta->twt.flowid_mask = 0;
  
 +	if (msta->conn_state == CONN_STATE_CONNECT)
 +		mt7915_rx_restore_other_sta(dev, msta);
@@ -180,7 +180,7 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
  		list_del_init(&msta->wcid.poll_list);
 --- a/mt7915/mcu.c
 +++ b/mt7915/mcu.c
-@@ -1443,6 +1443,29 @@ int mt7915_mcu_add_smps(struct mt7915_de
+@@ -1593,6 +1593,29 @@ int mt7915_mcu_add_smps(struct mt7915_de
  					      RATE_PARAM_MMPS_UPDATE);
  }
  
@@ -224,7 +224,7 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
  	struct {
  		u8 flowid_mask;
  		struct mt7915_twt_flow flow[MT7915_MAX_STA_TWT_AGRT];
-@@ -510,6 +515,8 @@ int mt7915_mcu_add_rate_ctrl(struct mt79
+@@ -522,6 +527,8 @@ int mt7915_mcu_add_rate_ctrl(struct mt79
  			     bool changed);
  int mt7915_mcu_add_smps(struct mt7915_dev *dev, struct ieee80211_vif *vif,
  			struct ieee80211_sta *sta);
@@ -232,4 +232,4 @@ Signed-off-by: Hauke Mehrtens <hauke@hauke-m.de>
 +			   bool enable);
  int mt7915_set_channel(struct mt76_phy *mphy);
  int mt7915_mcu_set_chan_info(struct mt7915_phy *phy, int cmd);
- int mt7915_mcu_set_tx(struct mt7915_dev *dev, struct ieee80211_vif *vif);
+ int mt7915_mcu_set_adjacent_su(struct mt7915_phy *phy, bool enable);
