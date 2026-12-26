@@ -1,0 +1,26 @@
+From ca75c0a8d2bd7854f5397b2b2154a09a97847001 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Sat, 26 Dec 2026 19:05:22 +0000
+Subject: [PATCH 14/14] 675-14: net: core: dev: Remove WARN_ON from
+ dev_fill_bridge_path()
+
+---
+ net/core/dev.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/net/core/dev.c b/net/core/dev.c
+index 2453873d6..67abcda5c 100644
+--- a/net/core/dev.c
++++ b/net/core/dev.c
+@@ -798,7 +798,7 @@ int dev_fill_bridge_path(struct net_device_path_ctx *ctx,
+ 	if (br_dev->netdev_ops->ndo_fill_forward_path(ctx, path) < 0)
+ 		return -1;
+ 
+-	if (!ctx->dev || WARN_ON_ONCE(last_dev == ctx->dev))
++	if (!ctx->dev || last_dev == ctx->dev)
+ 		return -1;
+ 
+ 	return dev_fill_forward_path_common(ctx, stack);
+-- 
+2.98.0
+

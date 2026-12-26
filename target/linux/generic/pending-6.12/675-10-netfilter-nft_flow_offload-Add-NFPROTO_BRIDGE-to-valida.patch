@@ -1,0 +1,26 @@
+From 7a83192c2f26c4cd08735c53cfa962728b098bd4 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Sat, 26 Dec 2026 18:42:49 +0000
+Subject: [PATCH 10/14] 675-10
+
+---
+ net/netfilter/nft_flow_offload.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/netfilter/nft_flow_offload.c b/net/netfilter/nft_flow_offload.c
+index 1c29a3ac5..fde17f911 100644
+--- a/net/netfilter/nft_flow_offload.c
++++ b/net/netfilter/nft_flow_offload.c
+@@ -419,7 +419,8 @@ static int nft_flow_offload_validate(const struct nft_ctx *ctx,
+ 
+ 	if (ctx->family != NFPROTO_IPV4 &&
+ 	    ctx->family != NFPROTO_IPV6 &&
+-	    ctx->family != NFPROTO_INET)
++	    ctx->family != NFPROTO_INET &&
++	    ctx->family != NFPROTO_BRIDGE)
+ 		return -EOPNOTSUPP;
+ 
+ 	return nft_chain_validate_hooks(ctx->chain, hook_mask);
+-- 
+2.98.0
+

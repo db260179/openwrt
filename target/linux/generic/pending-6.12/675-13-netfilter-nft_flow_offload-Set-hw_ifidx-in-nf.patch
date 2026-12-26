@@ -1,0 +1,25 @@
+From 489fc136a5187bce7d8737ea2b1f5ee389fd48eb Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Sat, 26 Dec 2026 19:05:08 +0000
+Subject: [PATCH 13/14] 675-13: netfilter: nft_flow_offload: Set hw_ifidx in
+ nft_dev_fill_bridge_path
+
+---
+ net/netfilter/nft_flow_offload.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/net/netfilter/nft_flow_offload.c b/net/netfilter/nft_flow_offload.c
+index a88c0bd8c..b85c62dd6 100644
+--- a/net/netfilter/nft_flow_offload.c
++++ b/net/netfilter/nft_flow_offload.c
+@@ -252,6 +252,7 @@ static int nft_dev_fill_bridge_path(struct flow_offload *flow,
+ 	ether_addr_copy(th[dir].tuple.out.h_source, src_ha);
+ 	ether_addr_copy(th[dir].tuple.out.h_dest, dst_ha);
+ 	th[dir].tuple.out.ifidx = info.outdev->ifindex;
++	th[dir].tuple.out.hw_ifidx = info.hw_outdev->ifindex;
+ 	th[dir].tuple.xmit_type = FLOW_OFFLOAD_XMIT_DIRECT;
+ 	return 0;
+ }
+-- 
+2.98.0
+
