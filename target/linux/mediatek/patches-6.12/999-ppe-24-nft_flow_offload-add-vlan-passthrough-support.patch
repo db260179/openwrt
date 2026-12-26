@@ -1,70 +1,69 @@
----
-[v1] nft_flow_offload add vlan passthrough support
-
-VLAN passthrough packet can be offloaded when the below toggle is enabled
- - echo 1 > /proc/sys/net/bridge/bridge-nf-filter-vlan-tagged
-
----
-v1: Add VLAN passthrough support to nft_flow_offload.
----
-
-From 51b35e13cf6a178f44a3feb901bea17e71444f5c Mon Sep 17 00:00:00 2001
-From: "chak-kei.lam" <chak-kei.lam@mediatek.com>
-Date: Tue, 21 Oct 2025 19:30:27 +0800
-Subject: [PATCH] nft_flow_offload add vlan passthrough support
-
-VLAN passthrough packet can be offloaded when the below toggle is enabled
- - echo 1 > /proc/sys/net/bridge/bridge-nf-filter-vlan-tagged
-
-Signed-off-by: "chak-kei.lam" <chak-kei.lam@mediatek.com>
----
- net/netfilter/nft_flow_offload.c | 30 +++++++++++++++++++++++++++++-
- 1 file changed, 29 insertions(+), 1 deletion(-)
-
 --- a/net/netfilter/nft_flow_offload.c
 +++ b/net/netfilter/nft_flow_offload.c
-@@ -169,6 +169,30 @@ struct nft_forward_info {
+@@ -94,6 +94,32 @@
  	enum flow_offload_xmit_type xmit_type;
  };
  
 +static void nft_fill_vlan_passthrough_info(const struct nft_pktinfo *pkt,
 +					   struct nft_forward_info *info)
 +{
-+	struct net_bridge_port *port;
++	struct sk_buff *skb = pkt->skb;
++	struct vlan_hdr *vhdr;
++	int i;
 +
-+	if (!skb_vlan_tag_present(pkt->skb))
++	if (!skb_vlan_tag_present(skb))
 +		return;
 +
-+	rcu_read_lock();
-+	port = br_port_get_rcu(pkt->skb->dev);
-+	/* when bridge vlan enabled, the vlan tag would be handled by the bridge */
-+	if (port && !br_opt_get(port->br, BROPT_VLAN_ENABLED)) {
-+		if (info->num_encaps >= NF_FLOW_TABLE_ENCAP_MAX) {
-+			info->indev = NULL;
-+			goto out;
-+		}
-+		info->encap[info->num_encaps].id = skb_vlan_tag_get_id(pkt->skb);
-+		info->encap[info->num_encaps].proto = pkt->skb->vlan_proto;
-+		info->num_encaps++;
++	for (i = 0; i < info->num_encaps; i++) {
++		if (info->encap[i].proto == htons(ETH_P_8021Q) ||
++		    info->encap[i].proto == htons(ETH_P_8021AD))
++			return;
 +	}
-+out:
-+	rcu_read_unlock();
++
++	if (info->num_encaps >= NF_FLOW_TABLE_ENCAP_MAX)
++		return;
++
++	vhdr = (struct vlan_hdr *)(skb_mac_header(skb) + eth_hdrlen(skb));
++	info->encap[info->num_encaps].id = ntohs(vhdr->h_vlan_TCI);
++	info->encap[info->num_encaps].proto = skb->vlan_proto;
++	info->ingress_vlans |= BIT(info->num_encaps);
++	info->num_encaps++;
 +}
 +
  static void nft_dev_path_info(const struct net_device_path_stack *stack,
  			      struct nft_forward_info *info,
  			      unsigned char *ha, struct nf_flowtable *flowtable)
-@@ -308,8 +332,12 @@ static int nft_dev_forward_path(const st
- 		nft_br_vlan_dev_fill_forward_path(pkt, &ctx);
- 	}
+@@ -318,7 +344,8 @@
+ }
+ EXPORT_SYMBOL_GPL(flow_offload_bridge_init);
  
--	if (nft_dev_fill_forward_path(&ctx, route, dst, ct, dir, ha, &stack) >= 0)
-+	if (nft_dev_fill_forward_path(&ctx, route, dst, ct, dir, ha, &stack) >= 0) {
+-static void nft_dev_forward_path(struct nf_flow_route *route,
++static void nft_dev_forward_path(const struct nft_pktinfo *pkt,
++				 struct nf_flow_route *route,
+ 				 const struct nf_conn *ct,
+ 				 enum ip_conntrack_dir dir,
+ 				 struct nft_flowtable *ft)
+@@ -329,8 +356,11 @@
+ 	unsigned char ha[ETH_ALEN];
+ 	int i;
+ 
+-	if (nft_dev_fill_forward_path(route, dst, ct, dir, ha, &stack) >= 0)
++	if (nft_dev_fill_forward_path(route, dst, ct, dir, ha, &stack) >= 0) {
 +		/* Add VLAN pass through info if needed */
 +		nft_fill_vlan_passthrough_info(pkt, &info);
-+
  		nft_dev_path_info(&stack, &info, ha, &ft->data);
 +	}
  
  	if (!info.indev || !nft_flowtable_find_dev(info.indev, ft))
- 		return -ENOENT;
+ 		return;
+@@ -398,8 +428,8 @@
+ 
+ 	if (route->tuple[dir].xmit_type	== FLOW_OFFLOAD_XMIT_NEIGH &&
+ 	    route->tuple[!dir].xmit_type == FLOW_OFFLOAD_XMIT_NEIGH) {
+-		nft_dev_forward_path(route, ct, dir, ft);
+-		nft_dev_forward_path(route, ct, !dir, ft);
++		nft_dev_forward_path(pkt, route, ct, dir, ft);
++		nft_dev_forward_path(pkt, route, ct, !dir, ft);
+ 	}
+ 
+ 	return 0;
