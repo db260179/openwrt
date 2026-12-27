@@ -23,7 +23,7 @@
 +	if (info->num_encaps >= NF_FLOW_TABLE_ENCAP_MAX)
 +		return;
 +
-+	vhdr = (struct vlan_hdr *)(skb_mac_header(skb) + eth_hdrlen(skb));
++	vhdr = (struct vlan_hdr *)(skb_mac_header(skb) + ETH_HLEN);
 +	info->encap[info->num_encaps].id = ntohs(vhdr->h_vlan_TCI);
 +	info->encap[info->num_encaps].proto = skb->vlan_proto;
 +	info->ingress_vlans |= BIT(info->num_encaps);

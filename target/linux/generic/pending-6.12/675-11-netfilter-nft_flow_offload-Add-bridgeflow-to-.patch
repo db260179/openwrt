@@ -56,9 +56,9 @@ index fde17f911..a88c0bd8c 100644
 +				    enum ip_conntrack_dir dir,
 +				    const struct net_device *dst_dev,
 +				    const struct net_device *src_dev,
-+				    const u8 *dst_ha, const u8 *src_ha)
++				    u8 *dst_ha, u8 *src_ha)
 +{
-+	struct flow_offload_tuple *th = &flow->tuplehash[dir].tuple;
++	struct flow_offload_tuple_rhash *th = flow->tuplehash;
 +	struct net_device_path_stack stack;
 +	struct nft_forward_info info = {};
 +	struct net_device_path_ctx ctx = {
