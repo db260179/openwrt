@@ -1,0 +1,72 @@
+From 675150000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Wed, 30 Dec 2026 21:12:49 +0000
+Subject: [PATCH 15/15] 675-15
+
+The nftables bridge fastpath (nf_flowtable_type_bridge, 675-08) builds
+pure-L2 flow tuples via flow_offload_bridge_init() (675-11).  These tuples
+carry no l3proto and no l4proto, but nf_flow_rule_match() only handles
+AF_INET / AF_INET6 plus TCP / UDP / GRE and returns -EOPNOTSUPP for any
+other l3proto.  So for a bridge flow the driver-facing flow_rule is never
+built: flow_offload_work_add() bails out before IPS_HW_OFFLOAD_BIT is set
+and the flow is never pushed to the offload driver.  On the MediaTek PPE
+this leaves the (already prepared) MTK_PPE_PKT_TYPE_BRIDGE path unused, so
+bridge flows stay in software - the missing HW offload seen in fw4.
+
+Add an eth_addrs key to struct nf_flow_key and handle the L2/bridge case in
+nf_flow_rule_match(): addr_type 0, L2 eth addrs, optional VLAN, no IP/L4.
+This is the key set the PPE bridge path expects.
+
+---
+ include/net/netfilter/nf_flow_table.h |  1 +
+ net/netfilter/nf_flow_table_offload.c | 21 ++++++++++++++++++++-
+ 2 files changed, 21 insertions(+), 1 deletion(-)
+
+--- a/include/net/netfilter/nf_flow_table.h
++++ b/include/net/netfilter/nf_flow_table.h
+@@ -27,6 +27,7 @@
+ 	struct flow_dissector_key_basic			basic;
+ 	struct flow_dissector_key_vlan			vlan;
+ 	struct flow_dissector_key_vlan			cvlan;
++	struct flow_dissector_key_eth_addrs		eth_addrs;
+ 	union {
+ 		struct flow_dissector_key_ipv4_addrs	ipv4;
+ 		struct flow_dissector_key_ipv6_addrs	ipv6;
+--- a/net/netfilter/nf_flow_table_offload.c
++++ b/net/netfilter/nf_flow_table_offload.c
+@@ -103,6 +103,7 @@
+ 	NF_FLOW_DISSECTOR(match, FLOW_DISSECTOR_KEY_BASIC, basic);
+ 	NF_FLOW_DISSECTOR(match, FLOW_DISSECTOR_KEY_IPV4_ADDRS, ipv4);
+ 	NF_FLOW_DISSECTOR(match, FLOW_DISSECTOR_KEY_IPV6_ADDRS, ipv6);
++	NF_FLOW_DISSECTOR(match, FLOW_DISSECTOR_KEY_ETH_ADDRS, eth_addrs);
+ 	NF_FLOW_DISSECTOR(match, FLOW_DISSECTOR_KEY_TCP, tcp);
+ 	NF_FLOW_DISSECTOR(match, FLOW_DISSECTOR_KEY_PORTS, tp);
+ 
+@@ -162,7 +163,26 @@
+ 		memset(&mask->ipv6.dst, 0xff, sizeof(mask->ipv6.dst));
+ 		break;
+ 	default:
+-		return -EOPNOTSUPP;
++		/* L2 / bridge fastpath flow (nftables bridge flow table):
++		 * no IP/L4, match on the optional VLAN (set above) plus the
++		 * L2 eth addrs.  The PPE expects addr_type == 0 for bridge
++		 * traffic (MTK_PPE_PKT_TYPE_BRIDGE).
++		 */
++		key->control.addr_type = 0;
++		key->basic.n_proto = 0;
++		memcpy(key->eth_addrs.dst, tuple->out.h_dest, ETH_ALEN);
++		memcpy(key->eth_addrs.src, tuple->out.h_source, ETH_ALEN);
++		memset(mask->eth_addrs.dst, 0xff, ETH_ALEN);
++		memset(mask->eth_addrs.src, 0xff, ETH_ALEN);
++		mask->control.addr_type = 0xffff;
++		mask->basic.n_proto = 0xffff;
++		match->dissector.used_keys |= BIT_ULL(FLOW_DISSECTOR_KEY_META) |
++					      BIT_ULL(FLOW_DISSECTOR_KEY_CONTROL) |
++					      BIT_ULL(FLOW_DISSECTOR_KEY_BASIC) |
++					      BIT_ULL(FLOW_DISSECTOR_KEY_ETH_ADDRS);
++		if (vlan_encap)
++			match->dissector.used_keys |= BIT_ULL(FLOW_DISSECTOR_KEY_VLAN);
++		return 0;
+ 	}
+ 	mask->control.addr_type = 0xffff;
+ 	match->dissector.used_keys |= BIT_ULL(key->control.addr_type);
