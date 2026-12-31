@@ -1,0 +1,31 @@
+From 67517000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: t <t@t>
+Date: Wed, 30 Dec 2026 23:30:00 +0000
+Subject: [PATCH] mediatek/6.12: allow eth mangle on bridge offload flows
+
+nf_flow_rule_bridge() (675-15 L2 match key) lets bridge flows reach
+mtk_flow_offload_replace(), but nf_flow_rule_route_common() always emits
+FLOW_ACTION_MANGLE (ETH) actions rewriting src/dst MAC to the values the
+match key already carries. mtk_flow_offload_replace() rejected every mangle
+on MTK_PPE_PKT_TYPE_BRIDGE flows, so no bridge flow ever got programmed
+into the PPE - HW bridge offload was dead on arrival.
+
+Allow ETH hdr mangles for bridge flows: the rewritten MACs equal the match
+key (no-op), so applying them is safe and needed for the PPE entry build.
+Other mangle types (TCP/UDP ports, IPv4) remain rejected for bridge flows.
+
+Signed-off-by: t <t@t>
+
+---
+--- a/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
++++ b/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
+@@ -443,7 +443,8 @@
+ 		if (act->id != FLOW_ACTION_MANGLE)
+ 			continue;
+ 
+-		if (offload_type == MTK_PPE_PKT_TYPE_BRIDGE)
++		if (offload_type == MTK_PPE_PKT_TYPE_BRIDGE &&
++		    act->mangle.htype != FLOW_ACT_MANGLE_HDR_TYPE_ETH)
+ 			return -EOPNOTSUPP;
+ 
+ 		switch (act->mangle.htype) {
