@@ -19,7 +19,17 @@ Signed-off-by: t <t@t>
 ---
 --- a/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
 +++ b/drivers/net/ethernet/mediatek/mtk_ppe_offload.c
-@@ -443,7 +443,8 @@
+@@ -361,7 +361,8 @@
+ 	flow_action_for_each(i, act, &rule->action) {
+ 		switch (act->id) {
+ 		case FLOW_ACTION_MANGLE:
+-			if (offload_type == MTK_PPE_PKT_TYPE_BRIDGE)
++			if (offload_type == MTK_PPE_PKT_TYPE_BRIDGE &&
++			    act->mangle.htype != FLOW_ACT_MANGLE_HDR_TYPE_ETH)
+ 				return -EOPNOTSUPP;
+ 			if (act->mangle.htype == FLOW_ACT_MANGLE_HDR_TYPE_ETH)
+ 				mtk_flow_offload_mangle_eth(act, &data.eth);
+@@ -443,7 +444,8 @@
  		if (act->id != FLOW_ACTION_MANGLE)
  			continue;
  
